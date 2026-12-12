@@ -1,0 +1,6 @@
+---
+description: When the user says continue, finish Jarvis on this Mac
+alwaysApply: true
+---
+
+If the user says "continue", read CONTINUE.md at the repository root and carry out every step in it. They mean the native Mac app, already described there. Build and open `macos/dist/Jarvis.app` yourself. Do not ask them to `cd macos` from their home folder.

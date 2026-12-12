@@ -1,3 +1,7 @@
+# Continue
+
+If the user says "continue", read `CONTINUE.md` and do it. That means build and open the native Mac app at `macos/dist/Jarvis.app` on this Mac. Do not ask them to run those commands from their home folder.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
