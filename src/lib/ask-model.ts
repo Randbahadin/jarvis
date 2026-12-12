@@ -1,33 +1,39 @@
-import { isModelKey } from "@/lib/model-key"
+import type { MindContext } from "@/lib/sources"
+import { sanitizePatches, type MindPatch } from "@/lib/patches"
 
 export type ModelTurn = {
   role: "user" | "assistant"
   content: string
 }
 
-export async function askModel(input: {
+export async function askMind(input: {
   key: string
-  address: string
-  clock: string
+  context: MindContext
   messages: ModelTurn[]
-}) {
-  if (!isModelKey(input.key)) {
-    throw new Error("That key doesn't look like an OpenAI key.")
-  }
+}): Promise<{ say: string; patches: MindPatch[] }> {
   const response = await fetch("/api/say", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({
+      key: input.key,
+      context: input.context,
+      messages: input.messages,
+    }),
   })
-  const data = (await response.json().catch(() => null)) as { say?: string; error?: string } | null
-  if (!response.ok || !data?.say) {
-    throw new Error(safeError(data))
-  }
-  return data.say
+  const data = (await response.json().catch(() => null)) as {
+    say?: string
+    patches?: unknown
+    error?: string
+  } | null
+  if (!response.ok) throw new Error(safeError(data))
+  const say = data?.say?.trim() ?? ""
+  const patches = sanitizePatches(data?.patches)
+  if (!say && patches.length === 0) throw new Error("The model didn't answer.")
+  return { say, patches }
 }
 
 function safeError(data: { error?: string } | null) {
   const message = data?.error
-  if (!message || message.length > 180 || /sk-/i.test(message)) return "The model didn't answer."
+  if (!message || message.length > 220 || /sk-/i.test(message)) return "The model didn't answer."
   return message
 }

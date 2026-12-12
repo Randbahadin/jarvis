@@ -25,7 +25,9 @@ describe("jarvis lab", () => {
 
   it("does not treat a sentence as a name", () => {
     expect(hear("i am fine", emptyMemory(), evening).handled).toBe(false)
+    expect(hear("i am worn out", emptyMemory(), evening).handled).toBe(false)
     expect(hear("call me tomorrow", emptyMemory(), evening).handled).toBe(false)
+    expect(heard("i am Ali").say).toBe("I'll call you Ali.")
   })
 
   it("uses sir when asked", () => {
@@ -45,6 +47,9 @@ describe("jarvis lab", () => {
   it("keeps, finds, and removes notes", () => {
     const noted = heard("Jarvis, remember that the left turbine is loud")
     expect(noted.say).toBe("Noted. The left turbine is loud.")
+    expect(noted.memory.facts.map((fact) => fact.text)).toContain("The left turbine is loud")
+    expect(heard("what do you know", noted.memory).say).toContain("left turbine")
+    expect(heard("forget that turbine", noted.memory).memory.facts).toHaveLength(0)
     expect(heard("read my notes", noted.memory).say).toContain("The left turbine is loud")
     expect(heard("what did I note about turbine", noted.memory).say).toContain("turbine")
     const removed = heard("delete the note about turbine", noted.memory)

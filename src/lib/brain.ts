@@ -7,7 +7,7 @@ import {
   resolveWhen,
   type When,
 } from "@/lib/clock"
-import { emptyMemory, type Memory, type Note, type Profile, type Reminder } from "@/lib/memory"
+import { emptyMemory, rememberFact, type Memory, type Note, type Profile, type Reminder } from "@/lib/memory"
 
 const NOT_NAMES = new Set([
   "a",
@@ -88,6 +88,7 @@ export function hear(input: string, memory: Memory = emptyMemory(), now = new Da
     () => tryTime(lower, memory, now),
     () => tryHelp(lower, memory),
     () => tryWho(lower, memory),
+    () => tryKnow(lower, memory),
     () => tryHow(lower, memory, now),
     () => tryThanks(lower, memory),
     () => tryBye(lower, memory),
@@ -148,10 +149,20 @@ function tryHonorific(lower: string, memory: Memory): Handled | null {
 }
 
 function tryName(clean: string, lower: string, memory: Memory): Handled | null {
-  const raw = take(clean, lower, /^(?:my name is|call me|i'm|i am) (.+)$/)
-  if (raw === null) return null
-  const name = acceptName(raw)
+  const explicit = take(clean, lower, /^(?:my name is|call me) (.+)$/)
+  if (explicit !== null) {
+    const name = acceptName(explicit)
+    if (!name) return null
+    return named(memory, name)
+  }
+  const casual = take(clean, lower, /^(?:i'm|i am) (.+)$/)
+  if (casual === null || casual.split(/\s+/).length !== 1) return null
+  const name = acceptName(casual)
   if (!name) return null
+  return named(memory, name)
+}
+
+function named(memory: Memory, name: string): Handled {
   return say(`I'll call you ${name}.`, {
     ...memory,
     profile: { ...memory.profile, name },
@@ -197,6 +208,18 @@ function tryWho(lower: string, memory: Memory): Handled | null {
   return say("Jarvis. I keep the time, your notes, your reminders, and a briefing.", memory)
 }
 
+function tryKnow(lower: string, memory: Memory): Handled | null {
+  if (!/^(?:what do you know(?: about me)?|who am i)$/.test(lower)) return null
+  const who = spokenAddress(memory.profile)
+  const facts = memory.facts.slice(0, 3).map((fact) => fact.text)
+  if (!who && facts.length === 0) {
+    return say("I don't know much yet. Tell me something to remember.", memory)
+  }
+  const name = who ? `You're ${who}.` : ""
+  const known = facts.length ? `I know this: ${facts.join(". ")}.` : "I don't have standing facts yet."
+  return say(`${name} ${known}`.trim(), memory)
+}
+
 function tryHow(lower: string, memory: Memory, now: Date): Handled | null {
   if (!/^(?:how are you|how are you doing|how's the lab|how is the lab)$/.test(lower)) return null
   const overdue = openReminders(memory).filter((reminder) => new Date(reminder.dueAt) <= now)
@@ -239,8 +262,10 @@ function tryNotes(clean: string, lower: string, memory: Memory, now: Date): Hand
   if (/^(?:note|take a note|write this down|write down|jot down|note that)$/.test(lower)) {
     return say("What should I write down?", memory)
   }
+  const forgotten = take(clean, lower, /^forget that (.+)$/)
+  if (forgotten) return forgetFact(memory, forgotten)
   const remembered = take(clean, lower, /^remember that (.+)$/)
-  if (remembered) return addNote(memory, remembered, now)
+  if (remembered) return rememberNote(memory, remembered, now)
   const noted = take(clean, lower, /^(?:take a note|write this down|write down|jot down|note)(?::\s*|\s+that\s+|\s+)(.+)$/)
   if (noted) return addNote(memory, noted, now)
   return null
@@ -314,6 +339,21 @@ function parseClock(lower: string): When | null {
     minute: match[3] ? Number(match[3]) : 0,
     ampm: match[4] === "am" || match[4] === "pm" ? match[4] : undefined,
   }
+}
+
+function rememberNote(memory: Memory, text: string, now: Date): Handled {
+  const noted = addNote(memory, text, now)
+  if (!noted.say.startsWith("Noted")) return noted
+  const stored = noted.memory.notes[0]?.text
+  if (!stored) return noted
+  return { say: noted.say, memory: rememberFact(noted.memory, stored, now) }
+}
+
+function forgetFact(memory: Memory, query: string): Handled {
+  const needle = query.toLowerCase()
+  const facts = memory.facts.filter((fact) => !fact.text.toLowerCase().includes(needle))
+  if (facts.length === memory.facts.length) return say("I don't have that.", memory)
+  return say("Forgotten.", { ...memory, facts })
 }
 
 function addNote(memory: Memory, text: string, now: Date): Handled {

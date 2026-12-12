@@ -13,6 +13,12 @@ export type Note = {
   at: string
 }
 
+export type Fact = {
+  id: string
+  text: string
+  at: string
+}
+
 export type Reminder = {
   id: string
   text: string
@@ -30,6 +36,7 @@ export type Turn = {
 
 export type Memory = {
   profile: Profile
+  facts: Fact[]
   notes: Note[]
   reminders: Reminder[]
   turns: Turn[]
@@ -43,10 +50,20 @@ export const EMPTY_MEMORY_RAW = JSON.stringify(emptyMemory())
 export function emptyMemory(): Memory {
   return {
     profile: { name: "", honorific: "none", speak: true, apiKey: "" },
+    facts: [],
     notes: [],
     reminders: [],
     turns: [],
   }
+}
+
+export function rememberFact(memory: Memory, text: string, now: Date) {
+  const body = text.trim().replace(/\s+/g, " ").slice(0, 180)
+  if (!body) return memory
+  const known = memory.facts.some((fact) => fact.text.toLowerCase() === body.toLowerCase())
+  if (known) return memory
+  const fact: Fact = { id: crypto.randomUUID(), text: body, at: now.toISOString() }
+  return { ...memory, facts: [fact, ...memory.facts].slice(0, 40) }
 }
 
 export function withTurns(memory: Memory, userText: string | null, say: string, at = new Date()) {
@@ -106,6 +123,7 @@ function normalize(data: Partial<Memory>): Memory {
       speak: profile?.speak !== false,
       apiKey: clip(profile?.apiKey, 220),
     },
+    facts: asArray(data.facts).filter(isFact).slice(0, 40),
     notes: asArray(data.notes).filter(isNote).slice(0, 80),
     reminders: asArray(data.reminders).filter(isReminder).slice(-40),
     turns: asArray(data.turns).filter(isTurn).slice(-TURN_CAP),
@@ -118,6 +136,12 @@ function asArray(value: unknown): unknown[] {
 
 function clip(value: unknown, max: number) {
   return typeof value === "string" ? value.slice(0, max) : ""
+}
+
+function isFact(value: unknown): value is Fact {
+  if (!value || typeof value !== "object") return false
+  const fact = value as Fact
+  return typeof fact.id === "string" && typeof fact.text === "string" && typeof fact.at === "string"
 }
 
 function isNote(value: unknown): value is Note {

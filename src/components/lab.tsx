@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { SettingsIcon } from "lucide-react"
 import { toast } from "sonner"
-import { askModel, type ModelTurn } from "@/lib/ask-model"
-import { hear, spokenAddress, unhandledLine } from "@/lib/brain"
-import { formatClock, formatLong, zoneCity } from "@/lib/clock"
+import { askMind, type ModelTurn } from "@/lib/ask-model"
+import { hear, spokenAddress } from "@/lib/brain"
+import { formatClock, formatLong, formatWhen, zoneCity } from "@/lib/clock"
+import { applyMindPatches } from "@/lib/patches"
 import { withTurns, type Memory, type Turn } from "@/lib/memory"
 import {
   createRecognition,
@@ -56,7 +57,7 @@ export function Lab() {
     }
     speakText(text, {
       onStart: () => setPhase("speaking"),
-      onEnd: () => setPhase((current) => (current === "speaking" ? "idle" : current)),
+      onEnd: () => setPhase((current) => (current === "speaking" || current === "thinking" ? "idle" : current)),
     })
   }, [])
 
@@ -84,25 +85,19 @@ export function Lab() {
         return
       }
 
-      const key = current.profile.apiKey.trim()
-      if (!key) {
-        const say = unhandledLine()
-        updateMemory((latest) => withTurns(latest, text, say))
-        voiceReply(say)
-        busy.current = false
-        return
-      }
-
       setPhase("thinking")
-      void askModel({
-        key,
-        address: spokenAddress(current.profile),
-        clock: formatLong(new Date()),
+      const now = new Date()
+      void askMind({
+        key: current.profile.apiKey.trim(),
+        context: mindContext(current, now),
         messages: historyFrom(current, text),
       })
-        .then((say) => {
-          updateMemory((latest) => withTurns(latest, text, say))
-          voiceReply(say)
+        .then(({ say, patches }) => {
+          const spoken = say || applyMindPatches(current, patches, now).line || "I didn't catch that."
+          updateMemory((latest) =>
+            withTurns(applyMindPatches(latest, patches, new Date()).memory, text, spoken),
+          )
+          voiceReply(spoken)
         })
         .catch((caught: unknown) => {
           const say = caught instanceof Error ? caught.message : "The model didn't answer."
@@ -250,11 +245,19 @@ export function Lab() {
   const status = statusLine(phase, canHear)
   const record = (
     <Record
+      facts={memory.facts}
       notes={memory.notes}
       reminders={memory.reminders}
       earlier={exchange.earlier}
       youLabel={youLabel}
       now={now}
+      onRemoveFact={(id) => {
+        updateMemory((current) => ({
+          ...current,
+          facts: current.facts.filter((fact) => fact.id !== id),
+        }))
+        toast("Forgotten.")
+      }}
       onDone={(id) => {
         updateMemory((current) => ({
           ...current,
@@ -385,12 +388,26 @@ export function Lab() {
           toast("Erased conversation.")
         }}
         onEraseDesk={() => {
-          updateMemory((current) => ({ ...current, notes: [], reminders: [], turns: [] }))
+          updateMemory((current) => ({ ...current, facts: [], notes: [], reminders: [], turns: [] }))
           toast("Erased the desk.")
         }}
       />
     </div>
   )
+}
+
+function mindContext(memory: Memory, now: Date) {
+  const open = memory.reminders
+    .filter((reminder) => reminder.status === "open")
+    .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
+    .slice(0, 6)
+  return {
+    address: spokenAddress(memory.profile),
+    clock: formatLong(now),
+    facts: memory.facts.slice(0, 12).map((fact) => fact.text),
+    notes: memory.notes.slice(0, 6).map((note) => note.text),
+    reminders: open.map((reminder) => `${reminder.text}, ${formatWhen(new Date(reminder.dueAt), now)}`),
+  }
 }
 
 function historyFrom(memory: Memory, text: string): ModelTurn[] {

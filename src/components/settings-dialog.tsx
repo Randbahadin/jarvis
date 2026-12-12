@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { acceptName } from "@/lib/brain"
 import type { Honorific, Profile } from "@/lib/memory"
 import { Button } from "@/components/ui/button"
@@ -42,8 +42,8 @@ export function SettingsDialog({
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
           <DialogDescription>
-            Spoken replies, your name, and an optional model key. Notes and reminders stay in this
-            browser.
+            Your name, how he speaks, and where his mind comes from. Notes and what he knows stay
+            in this browser.
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -75,6 +75,26 @@ function SettingsForm({
 }) {
   const [draft, setDraft] = useState(profile)
   const [nameError, setNameError] = useState("")
+  const [machine, setMachine] = useState<{ model: string | null; voice: string | null } | null>(null)
+
+  useEffect(() => {
+    let cancel = false
+    void fetch("/api/mind")
+      .then((response) => response.json())
+      .then((data: { model?: string | null; voice?: string | null }) => {
+        if (cancel) return
+        setMachine({
+          model: typeof data.model === "string" ? data.model : null,
+          voice: typeof data.voice === "string" ? data.voice : null,
+        })
+      })
+      .catch(() => {
+        if (!cancel) setMachine({ model: null, voice: null })
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
 
   function save() {
     const name = draft.name.trim()
@@ -146,10 +166,13 @@ function SettingsForm({
           onChange={(event) => setDraft({ ...draft, apiKey: event.target.value })}
         />
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Optional. An OpenAI key lets Jarvis answer beyond notes, reminders, the time, and a
-          briefing. The key stays in this browser, and a short recent transcript is sent only when
-          he needs it.
+          Optional, and only used when a local model is not running. The key stays in this browser.
         </p>
+      </div>
+
+      <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+        <p>{machine ? mindLine(machine.model) : "Checking this machine."}</p>
+        <p>{machine ? voiceLine(machine.voice) : ""}</p>
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -162,8 +185,20 @@ function SettingsForm({
         Erase the desk
       </Button>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Erase the desk removes notes, reminders, and the conversation. Your name and key stay.
+        Erase the desk removes what he knows, notes, reminders, and the conversation. Your name and key stay.
       </p>
     </form>
   )
+}
+
+function mindLine(model: string | null) {
+  if (model) return `Mind: ${model} on this machine, using what he knows, your notes, and your reminders.`
+  return "Mind: the lab for now. On a Mac, install Ollama and run ollama pull llama3.2 for offline conversation."
+}
+
+function voiceLine(voice: string | null) {
+  if (voice) {
+    return `Voice: ${voice}. This is the British voice on this Mac, and it speaks offline.`
+  }
+  return "Voice: this browser. On a Mac he uses the British system voice, offline. The film performance is not part of this."
 }

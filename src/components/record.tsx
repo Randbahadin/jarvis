@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 
 export function Record({
+  facts,
   notes,
   reminders,
   earlier,
@@ -11,7 +12,9 @@ export function Record({
   now,
   onDone,
   onRemoveNote,
+  onRemoveFact,
 }: {
+  facts: Memory["facts"]
   notes: Memory["notes"]
   reminders: Memory["reminders"]
   earlier: Turn[]
@@ -19,6 +22,7 @@ export function Record({
   now: Date | null
   onDone: (id: string) => void
   onRemoveNote: (id: string) => void
+  onRemoveFact: (id: string) => void
 }) {
   const open = reminders
     .filter((reminder) => reminder.status === "open")
@@ -27,6 +31,29 @@ export function Record({
 
   return (
     <div className="flex flex-col gap-6">
+      {facts.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-base font-medium">Knows</h2>
+          <ul className="flex flex-col">
+            {facts.map((fact) => (
+              <li key={fact.id} className="flex items-start justify-between gap-3 border-b border-border py-3">
+                <p className="text-sm leading-relaxed text-pretty">{fact.text}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  aria-label={`Forget ${fact.text}`}
+                  onClick={() => onRemoveFact(fact.id)}
+                >
+                  Forget
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Separator />
+        </section>
+      ) : null}
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-medium">Notes</h2>
         {notes.length === 0 ? (
