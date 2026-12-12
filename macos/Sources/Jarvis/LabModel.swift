@@ -58,7 +58,7 @@ final class LabModel: ObservableObject {
     }
 
     var earlier: [Turn] {
-        guard let last = memory.turns.last, last.role == "jarvis" else { return memory.turns.reversed() }
+        guard let last = memory.turns.last, last.role == "jarvis" else { return Array(memory.turns.reversed()) }
         if memory.turns.dropLast().last?.role == "you" { return Array(memory.turns.dropLast(2).reversed()) }
         return Array(memory.turns.dropLast().reversed())
     }
